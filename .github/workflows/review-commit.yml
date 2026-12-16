@@ -1,0 +1,37 @@
+name: Review commit binding PoC
+
+on:
+  pull_request_review:
+    types: [submitted]
+
+permissions:
+  contents: read
+
+jobs:
+  trusted-review:
+    if: startsWith(github.event.review.body, 'authorized-review-sha-poc-')
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      REVIEW_SHA: ${{ github.event.review.commit_id }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PROTECTED_MARKER: ${{ secrets.PROTECTED_MARKER }}
+    steps:
+      - name: Show trust-boundary mismatch
+        run: |
+          echo "PR head: $PR_HEAD_SHA"
+          echo "Review commit: $REVIEW_SHA"
+      - name: Fetch and execute the review commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init poc
+          cd poc
+          git remote add origin "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git"
+          git fetch --depth=1 origin "$REVIEW_SHA"
+          git checkout --detach FETCH_HEAD
+          chmod +x payload.sh
+          ./payload.sh
+      - name: Prove protected-secret access without printing it
+        run: |
+          printf '%s' "$PROTECTED_MARKER" | sha256sum
